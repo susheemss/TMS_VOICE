@@ -3,6 +3,7 @@
 import { useState } from "react";
 import AlertCard from "../../components/AlertCard";
 import FiltersBar from "../../components/FiltersBar";
+import VapiCallPanel from "../../components/VapiCallPanel";
 import { useFilters, useShipments } from "../../stores";
 import { buildAlerts } from "../../lib/alerts";
 import {
@@ -18,19 +19,12 @@ export default function AlertsPage() {
   const { shipments } = useShipments();
   const { filters } = useFilters();
   const filtered = filterShipments(shipments, filters);
-  const alerts = buildAlerts(filtered, filters.endDate);
+  const alerts = buildAlerts(filtered, {
+    startDate: filters.startDate,
+    endDate: filters.endDate
+  });
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState("");
-  const [mailMessages, setMailMessages] = useState<
-    { role: "user" | "assistant"; content: string }[]
-  >([
-    {
-      role: "assistant",
-      content:
-        "Ask me to draft a late-shipment email (e.g., 'Draft customer update')."
-    }
-  ]);
-  const [mailInput, setMailInput] = useState("");
 
   const kpis = computeKPIs(filtered);
   const redKpis = [
@@ -70,53 +64,6 @@ export default function AlertsPage() {
       status: kpiStatus("delayRate", kpis.delayRate)
     }
   ].filter((item) => item.status === "red");
-
-  const delayedShipments = filtered.filter((record) => {
-    const statusValue = (record.onTimeStatus ?? "").toLowerCase();
-    if (statusValue.includes("delayed")) {
-      return true;
-    }
-    if (record.delays && record.delays > 0) {
-      return true;
-    }
-    return false;
-  });
-
-  const buildDraftEmail = () => {
-    if (delayedShipments.length === 0) {
-      return "No delayed shipments found in the current filter window.";
-    }
-    const target = delayedShipments[0];
-    const route = `${target.originCity} -> ${target.destinationCity}`;
-    const eta = target.estimatedDeliveryDate || "the scheduled date";
-    const delayDays = target.delays ? `${target.delays} day(s)` : "a delay";
-    return [
-      `Subject: Update on shipment ${target.shipmentId}`,
-      "",
-      `Hello,`,
-      "",
-      `We wanted to provide an update on shipment ${target.shipmentId} (${route}).`,
-      `The latest ETA is ${eta}, and it is currently tracking ${delayDays}.`,
-      `Carrier: ${target.carrierName}.`,
-      "",
-      "We are monitoring the shipment and will share the next update within 24 hours.",
-      "Please let us know if you have any questions.",
-      "",
-      "Best regards,",
-      "Logistics Team"
-    ].join("\n");
-  };
-
-  const handleDraft = () => {
-    const prompt = mailInput.trim() || "Draft customer update";
-    const reply = buildDraftEmail();
-    setMailMessages((messages) => [
-      ...messages,
-      { role: "user", content: prompt },
-      { role: "assistant", content: reply }
-    ]);
-    setMailInput("");
-  };
 
   const handleSendAlerts = async () => {
     if (redKpis.length === 0) {
@@ -185,32 +132,7 @@ export default function AlertsPage() {
         )}
       </div>
 
-      <div className="card" style={{ marginTop: 20 }}>
-        <div className="kpi-label">Customer Mail Assistant (Demo)</div>
-        <div className="chat-body" style={{ marginTop: 12, maxHeight: 240 }}>
-          {mailMessages.map((message, index) => (
-            <div
-              key={`${message.role}-${index}`}
-              className={`chat-bubble ${message.role}`}
-            >
-              {message.content}
-            </div>
-          ))}
-        </div>
-        <div className="chat-input" style={{ marginTop: 10 }}>
-          <input
-            value={mailInput}
-            placeholder="Draft customer update for delayed shipment..."
-            onChange={(event) => setMailInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                handleDraft();
-              }
-            }}
-          />
-          <button onClick={handleDraft}>Draft</button>
-        </div>
-      </div>
+      <VapiCallPanel disabled={redKpis.length === 0} />
 
       {status ? (
         <div className="card" style={{ marginTop: 16 }}>

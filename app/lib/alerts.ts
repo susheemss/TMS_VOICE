@@ -9,11 +9,15 @@ type Alert = {
   message: string;
 };
 
-function periodSplit(records: ShipmentRecord[], endDate?: string) {
-  const end = endDate ? parseISO(endDate) : new Date();
-  const start = subDays(end, 30);
+function periodSplit(
+  records: ShipmentRecord[],
+  range?: { startDate?: string; endDate?: string }
+) {
+  const end = range?.endDate ? parseISO(range.endDate) : new Date();
+  const start = range?.startDate ? parseISO(range.startDate) : subDays(end, 30);
+  const windowDays = Math.max(1, differenceInCalendarDays(end, start));
   const prevEnd = subDays(start, 1);
-  const prevStart = subDays(prevEnd, 30);
+  const prevStart = subDays(prevEnd, windowDays);
 
   const current = records.filter((record) => {
     const dispatch = safeParse(record.date);
@@ -43,7 +47,10 @@ function percentDrop(current: number, previous: number) {
   return ((previous - current) / previous) * 100;
 }
 
-export function buildAlerts(records: ShipmentRecord[], endDate?: string): Alert[] {
+export function buildAlerts(
+  records: ShipmentRecord[],
+  range?: { startDate?: string; endDate?: string }
+): Alert[] {
   const alerts: Alert[] = [];
   const kpis = computeKPIs(records);
 
@@ -68,7 +75,7 @@ export function buildAlerts(records: ShipmentRecord[], endDate?: string): Alert[
 
   const { current, previous, start, end, prevStart, prevEnd } = periodSplit(
     records,
-    endDate
+    range
   );
   if (current.length > 0 && previous.length > 0) {
     const currentKpis = computeKPIs(current);

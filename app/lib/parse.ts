@@ -99,9 +99,23 @@ function fallbackDateFromMonthYear(month: string, year: string) {
   return `${yearNum}-${monthString}-01`;
 }
 
+function sanitizeDate(value: string) {
+  const cleaned = value.trim();
+  const lowered = cleaned.toLowerCase();
+  if (
+    !cleaned ||
+    cleaned === "00:00.0" ||
+    cleaned === "00:00" ||
+    lowered === "null"
+  ) {
+    return "";
+  }
+  return cleaned;
+}
+
 function normalizeDate(rawDate: string, month: string, year: string) {
-  const cleaned = rawDate.trim();
-  if (!cleaned || cleaned === "00:00.0" || cleaned === "00:00") {
+  const cleaned = sanitizeDate(rawDate);
+  if (!cleaned) {
     return fallbackDateFromMonthYear(month, year);
   }
   return cleaned;
@@ -134,7 +148,8 @@ function normalizeRecord(row: RawRecord): ShipmentRecord {
       String(row["Destination Country"] ?? "").trim() || "Unknown",
     destinationRegion:
       String(row["Destination Region"] ?? "").trim() || "Unknown",
-    destinationState: String(row["Destination State"] ?? "").trim() || "Unknown",
+    destinationState:
+      String(row["Destination State"] ?? "").trim() || "Unknown",
     destinationCity: destinationCity || "Unknown",
     destinationZipcode: String(row["Destination Zipcode"] ?? "").trim(),
     destinationArea:
@@ -152,8 +167,12 @@ function normalizeRecord(row: RawRecord): ShipmentRecord {
     equipmentVolumeCapacityM3: toNumber(row.Equipment_VolumeCapacity_m3 ?? 0),
     totalVolumeShipmentM3: toNumber(row["Total Volume in Shipment_m3"] ?? 0),
     tenderedStatus: String(row["Tendered Status"] ?? "").trim(),
-    estimatedDeliveryDate: formatDateValue(row["Estimated Delivery Date"] ?? ""),
-    actualDeliveryDate: formatDateValue(row.Actual_Delivery_Date ?? ""),
+    estimatedDeliveryDate: sanitizeDate(
+      formatDateValue(row["Estimated Delivery Date"] ?? "")
+    ),
+    actualDeliveryDate: sanitizeDate(
+      formatDateValue(row.Actual_Delivery_Date ?? "")
+    ),
     delays: toNumber(row.Delays ?? 0),
     onTimeStatus:
       String(row["On-Time / Delayed / In-Transit"] ?? "").trim() ||

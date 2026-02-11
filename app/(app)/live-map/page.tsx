@@ -219,6 +219,21 @@ export default function LiveMapPage() {
     mode: "All",
     status: "All"
   });
+  const [maxLoads, setMaxLoads] = useState(50);
+  const [mailMessages, setMailMessages] = useState<
+    { role: "user" | "assistant"; content: string }[]
+  >([
+    {
+      role: "assistant",
+      content:
+        "Ask me to draft a shipment delay update (e.g., 'Draft customer update')."
+    }
+  ]);
+  const [mailInput, setMailInput] = useState("");
+  const [selectedShipment, setSelectedShipment] = useState<SimShipment | null>(
+    null
+  );
+  const [lastDraftEmail, setLastDraftEmail] = useState("");
 
   const fallbackShipments = useMemo<SimShipment[]>(
     () => [
@@ -456,10 +471,84 @@ export default function LiveMapPage() {
     [filters, liveShipments]
   );
 
-  const totalCo2 = useMemo(
-    () => filteredShipments.reduce((sum, item) => sum + item.co2Kg, 0),
-    [filteredShipments]
+  const displayedShipments = useMemo(
+    () => filteredShipments.slice(0, maxLoads),
+    [filteredShipments, maxLoads]
   );
+
+  const totalCo2 = useMemo(
+    () => displayedShipments.reduce((sum, item) => sum + item.co2Kg, 0),
+    [displayedShipments]
+  );
+
+  const delayedShipments = useMemo(
+    () =>
+      displayedShipments.filter((item) =>
+        item.status.toLowerCase().includes("delayed")
+      ),
+    [displayedShipments]
+  );
+
+  const buildDraftEmailForShipment = (target: SimShipment | null) => {
+    if (!target) {
+      return "No shipment selected. Click a map icon and then draft the mail.";
+    }
+    return [
+      `Subject: Update on shipment ${target.id}`,
+      "",
+      "Hello,",
+      "",
+      `We wanted to provide an update on shipment ${target.id} (${target.name}).`,
+      "",
+      `${target.name}`,
+      `Carrier: ${target.carrier}`,
+      `Status: ${target.status}`,
+      `Estimated lead: ${target.estLeadDays.toFixed(1)} days`,
+      `Predicted lead: ${target.predLeadDays.toFixed(1)} days`,
+      `CO2: ${target.co2Kg.toFixed(1)} kg`,
+      "",
+      "We are actively monitoring this load and will provide another update within 24 hours.",
+      "Please let us know if you need expedited alternatives.",
+      "",
+      "Best regards,",
+      "Logistics Team"
+    ].join("\n");
+  };
+
+  const buildDraftEmail = () => {
+    return buildDraftEmailForShipment(selectedShipment ?? delayedShipments[0]);
+  };
+
+  const handleDraft = () => {
+    const prompt = mailInput.trim() || "Draft customer update";
+    const reply = buildDraftEmail();
+    setLastDraftEmail(reply);
+    setMailMessages((messages) => [
+      ...messages,
+      { role: "user", content: prompt },
+      { role: "assistant", content: reply }
+    ]);
+    setMailInput("");
+  };
+
+  const handleSendViaGmail = () => {
+    if (!lastDraftEmail) {
+      return;
+    }
+    const lines = lastDraftEmail.split("\n");
+    let subject = "Shipment Update";
+    let bodyStart = 0;
+    if (lines[0]?.toLowerCase().startsWith("subject:")) {
+      subject = lines[0].replace(/^subject:\s*/i, "").trim() || subject;
+      bodyStart = 1;
+    }
+    const body = lines.slice(bodyStart).join("\n").trim();
+    const gmailUrl =
+      "https://mail.google.com/mail/?view=cm&fs=1" +
+      `&su=${encodeURIComponent(subject)}` +
+      `&body=${encodeURIComponent(body)}`;
+    window.open(gmailUrl, "_blank");
+  };
 
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) {
@@ -478,7 +567,9 @@ export default function LiveMapPage() {
         document.head.appendChild(link);
       }
 
-      if (!window.L) {
+      const windowWithLeaflet = window as Window & { L?: any };
+
+      if (!windowWithLeaflet.L) {
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement("script");
           script.src = LEAFLET_JS;
@@ -489,7 +580,7 @@ export default function LiveMapPage() {
         });
       }
 
-      leafletRef.current = window.L;
+      leafletRef.current = windowWithLeaflet.L;
       setReady(true);
     };
 
@@ -531,11 +622,11 @@ export default function LiveMapPage() {
     markersRef.current = [];
     routesRef.current = [];
 
-    if (filteredShipments.length === 0) {
+    if (displayedShipments.length === 0) {
       return;
     }
 
-    filteredShipments.forEach((shipment) => {
+    displayedShipments.forEach((shipment) => {
       const route = L.polyline([shipment.origin, shipment.destination], {
         color: "#1f4ed8",
         weight: 2,
@@ -569,11 +660,15 @@ export default function LiveMapPage() {
             `Predicted lead: ${shipment.predLeadDays.toFixed(1)} days<br/>` +
             `CO2: ${shipment.co2Kg.toFixed(1)} kg`
         );
+      marker.on("click", () => {
+        setSelectedShipment(shipment);
+        setMailInput(`Draft customer update for shipment ${shipment.id}`);
+      });
       markersRef.current.push(marker);
     });
 
     const interval = setInterval(() => {
-      filteredShipments.forEach((shipment, index) => {
+      displayedShipments.forEach((shipment, index) => {
         shipment.progress = (shipment.progress + shipment.speed) % 1;
         const next = interpolate(
           shipment.origin,
@@ -587,7 +682,7 @@ export default function LiveMapPage() {
     return () => {
       clearInterval(interval);
     };
-  }, [ready, filteredShipments]);
+  }, [ready, displayedShipments]);
 
   return (
     <div className="container map-shell">
@@ -654,22 +749,36 @@ export default function LiveMapPage() {
               ))}
             </select>
           </div>
+          <div>
+            <label>Max Loads on Map</label>
+            <select
+              value={String(maxLoads)}
+              onChange={(event) => setMaxLoads(Number(event.target.value))}
+            >
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
         </div>
       </div>
 
       <div className="grid grid-3" style={{ marginBottom: 20 }}>
         <div className="card">
           <div className="kpi-label">Active Loads</div>
-          <div className="kpi-value">{filteredShipments.length}</div>
+          <div className="kpi-value">
+            {displayedShipments.length} / {filteredShipments.length}
+          </div>
         </div>
         <div className="card">
           <div className="kpi-label">Avg Speed (sim)</div>
           <div className="kpi-value">
-            {filteredShipments.length === 0
+            {displayedShipments.length === 0
               ? "0 mph"
               : Math.round(
-                  (filteredShipments.reduce((sum, item) => sum + item.speed, 0) /
-                    filteredShipments.length) *
+                  (displayedShipments.reduce((sum, item) => sum + item.speed, 0) /
+                    displayedShipments.length) *
                     120
                 )}{" "}
             mph
@@ -682,11 +791,54 @@ export default function LiveMapPage() {
         <div className="card">
           <div className="kpi-label">Late Risk</div>
           <div className="kpi-value">
-            {filteredShipments.length === 0
+            {displayedShipments.length === 0
               ? "0 loads"
-              : Math.max(1, Math.round(filteredShipments.length * 0.2))}{" "}
+              : Math.max(1, Math.round(displayedShipments.length * 0.2))}{" "}
             loads
           </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="kpi-label">Customer Mail Assistant (Demo)</div>
+        {selectedShipment ? (
+          <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+            Selected shipment: {selectedShipment.id} ({selectedShipment.name})
+          </div>
+        ) : (
+          <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+            Click any map icon to target a specific shipment.
+          </div>
+        )}
+        <div className="chat-body" style={{ marginTop: 12, maxHeight: 240 }}>
+          {mailMessages.map((message, index) => (
+            <div
+              key={`${message.role}-${index}`}
+              className={`chat-bubble ${message.role}`}
+            >
+              {message.content}
+            </div>
+          ))}
+        </div>
+        <div className="chat-input" style={{ marginTop: 10 }}>
+          <input
+            value={mailInput}
+            placeholder="Draft customer update for delayed shipment..."
+            onChange={(event) => setMailInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                handleDraft();
+              }
+            }}
+          />
+          <button onClick={handleDraft}>Draft</button>
+          <button
+            className="ghost"
+            onClick={handleSendViaGmail}
+            disabled={!lastDraftEmail}
+          >
+            Send
+          </button>
         </div>
       </div>
 

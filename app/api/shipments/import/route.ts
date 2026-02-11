@@ -27,10 +27,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No records to import." }, { status: 400 });
   }
 
+  const normalizeDate = (value: unknown) => {
+    if (typeof value !== "string") {
+      return value ?? null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.toLowerCase() === "null") {
+      return null;
+    }
+    return trimmed;
+  };
+
   const payload = records.map((record) => ({
     shipment_id: record.shipmentId ?? "",
     load_id: record.loadId ?? "",
-    date: record.date ?? "",
+    date: normalizeDate(record.date),
     month: record.month ?? "",
     year: record.year ?? "",
     carrier_name: record.carrierName ?? "",
@@ -59,8 +70,8 @@ export async function POST(request: Request) {
     equipment_volume_capacity_m3: record.equipmentVolumeCapacityM3 ?? 0,
     total_volume_shipment_m3: record.totalVolumeShipmentM3 ?? 0,
     tendered_status: record.tenderedStatus ?? "",
-    estimated_delivery_date: record.estimatedDeliveryDate ?? "",
-    actual_delivery_date: record.actualDeliveryDate ?? "",
+    estimated_delivery_date: normalizeDate(record.estimatedDeliveryDate),
+    actual_delivery_date: normalizeDate(record.actualDeliveryDate),
     delays: record.delays ?? 0,
     on_time_status: record.onTimeStatus ?? "",
     shipment_order_type: record.shipmentOrderType ?? "",

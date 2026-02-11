@@ -34,6 +34,20 @@ function compareTrend(current: number, previous: number) {
   return "FLAT";
 }
 
+function trendText(trend: string, positiveWhenUp = true) {
+  if (trend === "FLAT") {
+    return "stable versus previous period";
+  }
+  if (trend === "UP") {
+    return positiveWhenUp
+      ? "improving versus previous period"
+      : "worsening versus previous period";
+  }
+  return positiveWhenUp
+    ? "declining versus previous period"
+    : "improving versus previous period";
+}
+
 export default function DashboardPage() {
   const dashboardRef = useRef<HTMLDivElement | null>(null);
   const { shipments } = useShipments();
@@ -81,6 +95,8 @@ export default function DashboardPage() {
   >("routeDelay");
   const [showMoreCarriers, setShowMoreCarriers] = useState(false);
   const [showMoreRoutes, setShowMoreRoutes] = useState(false);
+  const [brief, setBrief] = useState("");
+  const [copied, setCopied] = useState(false);
   const carrierBars = carrierBarsAll.slice(0, showMoreCarriers ? 10 : 3);
   const routeBars = routeBarsAll.slice(0, showMoreRoutes ? 10 : 3);
 
@@ -101,6 +117,53 @@ export default function DashboardPage() {
     link.click();
   };
 
+  const handleGenerateBrief = () => {
+    const activeFrom = filters.startDate || "not set";
+    const activeTo = filters.endDate || "today";
+    const topDelayedRoute = routeBarsAll[0];
+    const topCostRoute = routeCost[0];
+    const topDelayedCarrier = carrierDelay[0];
+    const summary = [
+      "Executive Brief",
+      `Scope: ${filtered.length} shipments | Date filter ${activeFrom} to ${activeTo}.`,
+      `On-time delivery is ${formatPercent(kpis.onTimeRate)} (${trendText(onTimeTrend, true)}), while delay rate is ${formatPercent(kpis.delayRate)} (${trendText(delayTrend, false)}).`,
+      `Cost per shipment is $${formatNumber(kpis.costPerShipment)} (${trendText(costTrend, false)}), with average transit time at ${formatNumber(kpis.averageTransitTime)} days (${trendText(transitTrend, false)}).`,
+      `Utilization snapshot: weight ${formatPercent(kpis.weightUtilization)}, volume ${formatPercent(kpis.volumeUtilization)}.`,
+      topDelayedRoute
+        ? `Highest delay intersection: ${topDelayedRoute.label} at ${formatPercent(topDelayedRoute.value)} delay rate.`
+        : "No delayed route intersection found for current filters.",
+      topCostRoute
+        ? `Highest cost intersection: ${topCostRoute.label} at $${formatNumber(topCostRoute.value)} average shipment cost.`
+        : "No high-cost route intersection found for current filters.",
+      topDelayedCarrier
+        ? `Primary carrier risk: ${topDelayedCarrier.label} at ${formatPercent(topDelayedCarrier.value)} delayed share.`
+        : "No carrier delay concentration found for current filters.",
+      "Recommendations: prioritize the top delayed route, run a carrier performance review for the highest-risk carrier, and enforce cost controls on high-cost lanes this week."
+    ].join("\n");
+    setCopied(false);
+    setBrief(summary);
+  };
+
+  const handleCopyBrief = async () => {
+    if (!brief) {
+      return;
+    }
+    await navigator.clipboard.writeText(brief);
+    setCopied(true);
+  };
+
+  const handleDownloadBrief = () => {
+    if (!brief) {
+      return;
+    }
+    const blob = new Blob([brief], { type: "text/plain;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `executive-brief-${new Date().toISOString().slice(0, 10)}.txt`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
   return (
     <div className="container" ref={dashboardRef}>
       <div className="page-head">
@@ -114,9 +177,36 @@ export default function DashboardPage() {
           <button className="ghost" onClick={handleSnapshot}>
             Share Snapshot
           </button>
-          <button>Generate Brief</button>
+          <button onClick={handleGenerateBrief}>Generate Brief</button>
         </div>
       </div>
+
+      {brief ? (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="filters-header">
+            <div className="kpi-label">Executive Brief</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="ghost" onClick={handleCopyBrief}>
+                {copied ? "Copied" : "Copy Brief"}
+              </button>
+              <button className="ghost" onClick={handleDownloadBrief}>
+                Download Brief
+              </button>
+            </div>
+          </div>
+          <pre
+            style={{
+              marginTop: 12,
+              whiteSpace: "pre-wrap",
+              fontFamily: "inherit",
+              fontSize: 14,
+              lineHeight: 1.5
+            }}
+          >
+            {brief}
+          </pre>
+        </div>
+      ) : null}
 
       <FiltersBar shipments={shipments} />
 
