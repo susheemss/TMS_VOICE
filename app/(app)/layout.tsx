@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../stores";
 import ChatWidget from "../components/ChatWidget";
+import VapiWidget from "../components/VapiWidget";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { auth, authReady, setAuth } = useAuth();
@@ -55,6 +56,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
       <ChatWidget />
+      <VapiWidget />
       {children}
     </div>
   );

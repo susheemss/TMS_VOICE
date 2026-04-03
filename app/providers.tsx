@@ -17,6 +17,7 @@ import {
   persistFilters,
   persistShipments
 } from "./storage";
+import { parseFile } from "./lib/parse";
 
 const defaultFilters: FilterState = {
   startDate: "",
@@ -50,6 +51,20 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     const stored = loadStoredShipments();
     if (stored.length > 0) {
       setShipments(stored);
+    } else {
+      // Auto-load demo CSV so KPIs and drill-downs work without manual upload
+      fetch("/TMS.csv")
+        .then((r) => r.blob())
+        .then((blob) => {
+          const file = new File([blob], "TMS.csv", { type: "text/csv" });
+          return parseFile(file);
+        })
+        .then((records) => {
+          setShipments(records);
+        })
+        .catch(() => {
+          // silently ignore — user can still upload manually
+        });
     }
     setAuth(loadAuthState());
     setFilters(loadStoredFilters(defaultFilters));

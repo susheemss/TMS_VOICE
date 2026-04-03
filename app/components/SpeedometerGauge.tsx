@@ -9,6 +9,7 @@ type Props = {
   green: number;
   yellow: number;
   lowerIsBetter?: boolean;
+  onClick?: () => void;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -73,7 +74,8 @@ export default function SpeedometerGauge({
   max,
   green,
   yellow,
-  lowerIsBetter
+  lowerIsBetter,
+  onClick
 }: Props) {
   const clamped = clamp(value, min, max);
   const angle = valueToAngle(clamped, min, max);
@@ -89,8 +91,15 @@ export default function SpeedometerGauge({
   const status = statusFromThresholds(value, green, yellow, lowerIsBetter);
 
   return (
-    <div className="card gauge-card">
-      <div className="kpi-label">{label}</div>
+    <div
+      className={`card gauge-card${onClick ? " cursor-pointer hover:shadow-md transition-shadow" : ""}`}
+      onClick={onClick}
+      title={onClick ? `Click to drill down into ${label}` : undefined}
+    >
+      <div className="kpi-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px" }}>
+        <span>{label}</span>
+        {onClick && <span style={{ fontSize: "9px", color: "#94a3b8", background: "#f1f5f9", padding: "1px 6px", borderRadius: "999px" }}>drill down ↗</span>}
+      </div>
       <svg viewBox="0 0 120 70" className="gauge-svg">
         <path
           d={describeArc(

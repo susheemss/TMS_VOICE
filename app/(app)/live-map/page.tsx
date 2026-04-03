@@ -688,9 +688,9 @@ export default function LiveMapPage() {
     <div className="container map-shell">
       <div className="page-head">
         <div>
-          <h1 className="page-title">Live Freight Map</h1>
+          <h1 className="page-title">Shipment Tracking</h1>
           <p className="page-subtitle">
-            Simulated real-time freight visibility across major US lanes.
+            Freight visibility across active shipment lanes.
           </p>
         </div>
         <div className="page-actions">
